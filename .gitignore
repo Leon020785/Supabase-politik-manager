@@ -1,0 +1,20 @@
+# Ignorer følsomme filer
+.env
+
+# Node modules (hvis du senere tilføjer npm)
+node_modules/
+
+# IDE filer
+.vscode/
+.idea/
+
+# OS filer
+.DS_Store
+Thumbs.db
+
+# Log filer
+*.log
+
+# Backup filer
+*.bak
+*.tmp

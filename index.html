@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mine politikker</title>
+</head>
+<body>
+  <h1>Mine politikker</h1>
+  <p>Status: <span id="status">Indlæser...</span></p>
+  <ul id="policy-list"></ul>
+
+  <!-- Supabase JavaScript bibliotek -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <script>
+    // 1. Opret forbindelse til Supabase
+    const supabaseClient = supabase.createClient(
+      'https://pewwvzkmjmnyzewiytod.supabase.co', // ← din Supabase URL
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBld3d2emttam1ueXpld2l5dG9kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkzNzY1MTgsImV4cCI6MjA3NDk1MjUxOH0.BNB-JlKAYVPvGWWebTo9LdX6YT9M3swhzgYwavfP29k' // ← din public anon key fra Supabase
+    )
+
+    // 2. Dit bruger-ID (rettet til at matche database)
+    const userId = 'a0f16b5a-48cd-487f-bc0c-500e30ff23ba'
+
+    // 3. Hent politikker
+    async function loadPolicies() {
+      console.log('Starter med at hente politikker...')
+      document.getElementById('status').textContent = 'Henter politikker fra database...'
+      
+      // Først: hent ALLE politikker for at se hvad der er i databasen
+      console.log('Forsøger at hente ALLE politikker...')
+      const { data: allData, error: allError } = await supabaseClient
+        .from('policies')
+        .select('*')
+
+      console.log('ALLE politikker svar:', { data: allData, error: allError })
+
+      if (allError) {
+        console.error('Fejl ved hentning af alle politikker:', allError)
+        document.getElementById('status').textContent = 'Fejl: ' + allError.message
+        document.getElementById('policy-list').innerHTML = `
+          <li style="color: red;">❌ Fejl ved hentning af data: ${allError.message}</li>
+          <li style="color: red;">📋 Mulige årsager:</li>
+          <li style="color: red;">• Row Level Security (RLS) er aktiveret</li>
+          <li style="color: red;">• Tabellen hedder ikke 'policies'</li>
+          <li style="color: red;">• Forbindelsesproblemer</li>
+        `
+        return
+      }
+
+      console.log('Antal politikker total:', allData ? allData.length : 0)
+
+      // Derefter: hent kun for vores bruger
+      console.log('Forsøger at hente politikker for bruger:', userId)
+      const { data, error } = await supabaseClient
+        .from('policies')
+        .select('*')
+        .eq('user_id', userId)
+
+      console.log('Bruger-specifikke politikker svar:', { data, error })
+
+      if (error) {
+        console.error('Fejl ved bruger-specifik søgning:', error)
+        document.getElementById('status').textContent = 'Fejl: ' + error.message
+        document.getElementById('policy-list').innerHTML = '<li style="color: red;">Fejl: ' + error.message + '</li>'
+        return
+      }
+
+      // 4. Vis dem i browseren
+      const list = document.getElementById('policy-list')
+      
+      if (!data || data.length === 0) {
+        document.getElementById('status').textContent = `Ingen politikker for denne bruger. Total i DB: ${allData ? allData.length : 0}`
+        
+        if (!allData || allData.length === 0) {
+          list.innerHTML = `
+            <li style="color: orange; margin: 10px 0;">🔍 Ingen politikker fundet i databasen overhovedet</li>
+            <li style="margin: 10px 0;">
+              <button onclick="addTestData()" style="background: #4CAF50; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">
+                ➕ Tilføj test-politikker
+              </button>
+            </li>
+          `
+        } else {
+          list.innerHTML = `
+            <li style="color: orange; margin: 10px 0;">🔍 Ingen politikker for bruger-ID: ${userId}</li>
+            <li style="color: blue; margin: 10px 0;">📊 Total antal politikker i databasen: ${allData.length}</li>
+            <li style="margin: 10px 0; background: #fff3cd; padding: 10px; border-radius: 5px;">
+              <strong>🔍 Debug info - Bruger-IDs i databasen:</strong><br>
+              ${allData.map(p => `• ${p.user_id} (${p.title})`).join('<br>')}
+            </li>
+            <li style="margin: 10px 0;">
+              <button onclick="showAllPolicies()" style="background: #2196F3; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; margin-right: 10px;">
+                👁️ Vis alle politikker
+              </button>
+              <button onclick="addTestData()" style="background: #4CAF50; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer;">
+                ➕ Tilføj test-data
+              </button>
+            </li>
+          `
+        }
+        return
+      }
+      
+      document.getElementById('status').textContent = `Fandt ${data.length} politikker!`
+      console.log('Fandt', data.length, 'politikker')
+      
+      list.innerHTML = ''
+      data.forEach(policy => {
+        const item = document.createElement('li')
+        item.style.cssText = 'margin: 10px 0; padding: 15px; background: #f0f0f0; border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: all 0.3s ease;'
+        
+        // Tilføj hover effekt
+        item.onmouseenter = () => {
+          item.style.background = '#e3f2fd'
+          item.style.borderColor = '#2196F3'
+          item.style.transform = 'translateY(-2px)'
+        }
+        item.onmouseleave = () => {
+          item.style.background = '#f0f0f0'
+          item.style.borderColor = 'transparent'
+          item.style.transform = 'translateY(0)'
+        }
+        
+        // Tilføj klik funktionalitet
+        item.onclick = () => showPolicyDetails(policy)
+        
+        // Status farve
+        const statusColor = policy.status === 'aktiv' ? '#4CAF50' : policy.status === 'draft' ? '#FF9800' : '#9E9E9E'
+        
+        item.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <span style="font-size: 18px;">📋</span>
+              <strong>${policy.title}</strong>
+            </div>
+            <div style="text-align: right;">
+              <span style="background: ${statusColor}; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: bold;">
+                ${policy.status.toUpperCase()}
+              </span>
+              <div style="font-size: 12px; color: #666; margin-top: 4px;">v${policy.version}</div>
+            </div>
+          </div>
+          <div style="font-size: 12px; color: #888; margin-top: 8px;">
+            🖱️ Klik for detaljer
+          </div>
+        `
+        
+        list.appendChild(item)
+      })
+      
+      // Tilføj knap til at oprette ny politik
+      const addButton = document.createElement('li')
+      addButton.innerHTML = `
+        <button onclick="showAddPolicyForm()" style="
+          width: 100%; 
+          padding: 15px; 
+          background: #4CAF50; 
+          color: white; 
+          border: none; 
+          border-radius: 8px; 
+          font-size: 16px; 
+          cursor: pointer; 
+          margin-top: 20px;
+          transition: background 0.3s ease;
+        " onmouseover="this.style.background='#45a049'" onmouseout="this.style.background='#4CAF50'">
+          ➕ Tilføj ny politik
+        </button>
+      `
+      list.appendChild(addButton)
+    }
+
+    // Vis alle politikker
+    async function showAllPolicies() {
+      document.getElementById('status').textContent = 'Viser alle politikker...'
+      
+      const { data, error } = await supabaseClient
+        .from('policies')
+        .select('*')
+
+      const list = document.getElementById('policy-list')
+      
+      if (data && data.length > 0) {
+        list.innerHTML = '<li style="font-weight: bold; margin: 10px 0;">📊 Alle politikker i databasen:</li>'
+        data.forEach(policy => {
+          const item = document.createElement('li')
+          item.style.cssText = 'margin: 5px 0; padding: 5px; background: #e3f2fd; border-radius: 3px; font-size: 14px;'
+          item.textContent = `👤 USER: ${policy.user_id} | 📋 ${policy.title} – ${policy.status} (v${policy.version})`
+          list.appendChild(item)
+        })
+        
+        const backButton = document.createElement('li')
+        backButton.innerHTML = `
+          <button onclick="loadPolicies()" style="background: #9E9E9E; color: white; padding: 8px 16px; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px;">
+            ⬅️ Tilbage
+          </button>
+        `
+        list.appendChild(backButton)
+      } else {
+        list.innerHTML = '<li style="color: red;">❌ Ingen politikker fundet i databasen overhovedet</li>'
+      }
+    }
+
+    // Funktion til at tilføje test-data
+    async function addTestData() {
+      console.log('Tilføjer test-data...')
+      
+      const testPolicies = [
+        {
+          user_id: userId,
+          title: 'Privatlivspolitik',
+          status: 'aktiv',
+          version: 1
+        },
+        {
+          user_id: userId,
+          title: 'Handelsbetingelser',
+          status: 'draft',
+          version: 2
+        },
+        {
+          user_id: userId,
+          title: 'Cookie Politik',
+          status: 'aktiv',
+          version: 1
+        }
+      ]
+
+      const { data, error } = await supabaseClient
+        .from('policies')
+        .insert(testPolicies)
+
+      if (error) {
+        console.error('Fejl ved tilføjelse:', error)
+        alert('Fejl: ' + error.message)
+        return
+      }
+
+      console.log('Test-data tilføjet:', data)
+      alert('Test-data tilføjet! Genindlæser siden...')
+      location.reload()
+    }
+
+    // Vis detaljer for en politik
+    function showPolicyDetails(policy) {
+      const modal = `
+        <div id="policy-modal" style="
+          position: fixed; 
+          top: 0; 
+          left: 0; 
+          width: 100%; 
+          height: 100%; 
+          background: rgba(0,0,0,0.5); 
+          display: flex; 
+          justify-content: center; 
+          align-items: center;
+          z-index: 1000;
+        ">
+          <div style="
+            background: white; 
+            padding: 30px; 
+            border-radius: 12px; 
+            max-width: 500px; 
+            width: 90%;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+          ">
+            <h2 style="margin-top: 0; color: #333;">📋 ${policy.title}</h2>
+            
+            <div style="margin: 20px 0;">
+              <strong>Status:</strong> 
+              <span style="background: ${policy.status === 'aktiv' ? '#4CAF50' : '#FF9800'}; color: white; padding: 4px 8px; border-radius: 12px; font-size: 12px;">
+                ${policy.status.toUpperCase()}
+              </span>
+            </div>
+            
+            <div style="margin: 20px 0;">
+              <strong>Version:</strong> ${policy.version}
+            </div>
+            
+            <div style="margin: 20px 0;">
+              <strong>Bruger ID:</strong> <code style="background: #f5f5f5; padding: 2px 4px; border-radius: 4px; font-size: 12px;">${policy.user_id}</code>
+            </div>
+            
+            <div style="margin: 20px 0;">
+              <strong>Oprettet:</strong> ${policy.created_at ? new Date(policy.created_at).toLocaleString('da-DK') : 'Ukendt'}
+            </div>
+            
+            ${policy.content ? `
+              <div style="margin: 20px 0;">
+                <strong>Indhold:</strong>
+                <div style="
+                  background: #f9f9f9; 
+                  padding: 15px; 
+                  border-radius: 6px; 
+                  margin-top: 10px; 
+                  max-height: 200px; 
+                  overflow-y: auto;
+                  font-size: 14px;
+                  line-height: 1.5;
+                  white-space: pre-wrap;
+                ">${policy.content}</div>
+              </div>
+            ` : ''}
+            
+            <div style="display: flex; gap: 10px; margin-top: 30px;">
+              <button onclick="editPolicy(${policy.id})" style="
+                flex: 1;
+                background: #2196F3; 
+                color: white; 
+                border: none; 
+                padding: 12px; 
+                border-radius: 6px; 
+                cursor: pointer;
+                font-size: 14px;
+              ">
+                ✏️ Rediger
+              </button>
+              
+              <button onclick="deletePolicy(${policy.id})" style="
+                flex: 1;
+                background: #f44336; 
+                color: white; 
+                border: none; 
+                padding: 12px; 
+                border-radius: 6px; 
+                cursor: pointer;
+                font-size: 14px;
+              ">
+                🗑️ Slet
+              </button>
+              
+              <button onclick="closeModal()" style="
+                flex: 1;
+                background: #9E9E9E; 
+                color: white; 
+                border: none; 
+                padding: 12px; 
+                border-radius: 6px; 
+                cursor: pointer;
+                font-size: 14px;
+              ">
+                ✖️ Luk
+              </button>
+            </div>
+          </div>
+        </div>
+      `
+      
+      document.body.insertAdjacentHTML('beforeend', modal)
+    }
+
+    // Luk modal
+    function closeModal() {
+      const modal = document.getElementById('policy-modal')
+      if (modal) modal.remove()
+    }
+
+    // Slet politik
+    async function deletePolicy(policyId) {
+      if (!confirm('Er du sikker på at du vil slette denne politik?')) return
+      
+      const { error } = await supabaseClient
+        .from('policies')
+        .delete()
+        .eq('id', policyId)
+
+      if (error) {
+        alert('Fejl ved sletning: ' + error.message)
+        return
+      }
+
+      alert('Politik slettet!')
+      closeModal()
+      loadPolicies()
+    }
+
+    // Rediger politik (simpel version)
+    function editPolicy(policyId) {
+      alert('Rediger funktion kommer snart! Politik ID: ' + policyId)
+      closeModal()
+    }
+
+    // Vis formular til at tilføje ny politik
+    function showAddPolicyForm() {
+      const modal = `
+        <div id="add-policy-modal" style="
+          position: fixed; 
+          top: 0; 
+          left: 0; 
+          width: 100%; 
+          height: 100%; 
+          background: rgba(0,0,0,0.5); 
+          display: flex; 
+          justify-content: center; 
+          align-items: center;
+          z-index: 1000;
+        ">
+          <div style="
+            background: white; 
+            padding: 30px; 
+            border-radius: 12px; 
+            max-width: 700px; 
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+          ">
+            <h2 style="margin-top: 0; color: #333;">➕ Tilføj ny politik</h2>
+            
+            <form id="add-policy-form">
+              <div style="margin: 20px 0;">
+                <label style="display: block; font-weight: bold; margin-bottom: 5px;">📋 Titel:</label>
+                <input type="text" id="policy-title" required style="
+                  width: 100%; 
+                  padding: 10px; 
+                  border: 2px solid #ddd; 
+                  border-radius: 6px; 
+                  font-size: 16px;
+                  box-sizing: border-box;
+                " placeholder="f.eks. GDPR Privatlivspolitik">
+              </div>
+              
+              <div style="margin: 20px 0;">
+                <label style="display: block; font-weight: bold; margin-bottom: 5px;">📊 Status:</label>
+                <select id="policy-status" style="
+                  width: 100%; 
+                  padding: 10px; 
+                  border: 2px solid #ddd; 
+                  border-radius: 6px; 
+                  font-size: 16px;
+                  box-sizing: border-box;
+                ">
+                  <option value="draft">Draft (Kladde)</option>
+                  <option value="aktiv">Aktiv</option>
+                  <option value="arkiveret">Arkiveret</option>
+                </select>
+              </div>
+              
+              <div style="margin: 20px 0;">
+                <label style="display: block; font-weight: bold; margin-bottom: 5px;">🔢 Version:</label>
+                <input type="number" id="policy-version" value="1" min="1" style="
+                  width: 100%; 
+                  padding: 10px; 
+                  border: 2px solid #ddd; 
+                  border-radius: 6px; 
+                  font-size: 16px;
+                  box-sizing: border-box;
+                ">
+              </div>
+              
+              <div style="margin: 20px 0;">
+                <label style="display: block; font-weight: bold; margin-bottom: 5px;">📝 Politik indhold:</label>
+                <textarea id="policy-content" rows="10" style="
+                  width: 100%; 
+                  padding: 10px; 
+                  border: 2px solid #ddd; 
+                  border-radius: 6px; 
+                  font-size: 14px;
+                  font-family: Arial, sans-serif;
+                  resize: vertical;
+                  box-sizing: border-box;
+                " placeholder="Skriv eller indsæt din GDPR politik her...
+
+Eksempel:
+1. DATAANSVARLIG
+Vi er dataansvarlig for behandling af dine personoplysninger...
+
+2. FORMÅL OG RETSGRUNDLAG
+Vi behandler dine personoplysninger til følgende formål..."></textarea>
+              </div>
+              
+              <div style="display: flex; gap: 10px; margin-top: 30px;">
+                <button type="submit" style="
+                  flex: 1;
+                  background: #4CAF50; 
+                  color: white; 
+                  border: none; 
+                  padding: 15px; 
+                  border-radius: 6px; 
+                  cursor: pointer;
+                  font-size: 16px;
+                  font-weight: bold;
+                ">
+                  💾 Gem politik
+                </button>
+                
+                <button type="button" onclick="closeAddModal()" style="
+                  flex: 1;
+                  background: #9E9E9E; 
+                  color: white; 
+                  border: none; 
+                  padding: 15px; 
+                  border-radius: 6px; 
+                  cursor: pointer;
+                  font-size: 16px;
+                ">
+                  ❌ Annuller
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `
+      
+      document.body.insertAdjacentHTML('beforeend', modal)
+      
+      // Tilføj form submit handler
+      document.getElementById('add-policy-form').onsubmit = async (e) => {
+        e.preventDefault()
+        await addNewPolicy()
+      }
+    }
+
+    // Luk tilføj modal
+    function closeAddModal() {
+      const modal = document.getElementById('add-policy-modal')
+      if (modal) modal.remove()
+    }
+
+    // Tilføj ny politik til database
+    async function addNewPolicy() {
+      const title = document.getElementById('policy-title').value
+      const status = document.getElementById('policy-status').value
+      const version = parseInt(document.getElementById('policy-version').value)
+      const content = document.getElementById('policy-content').value
+
+      if (!title || !content) {
+        alert('Udfyld venligst titel og indhold!')
+        return
+      }
+
+      const newPolicy = {
+        user_id: userId,
+        title: title,
+        status: status,
+        version: version,
+        content: content
+      }
+
+      console.log('Gemmer ny politik:', newPolicy)
+
+      const { data, error } = await supabaseClient
+        .from('policies')
+        .insert([newPolicy])
+
+      if (error) {
+        console.error('Fejl ved oprettelse:', error)
+        alert('Fejl ved oprettelse: ' + error.message)
+        return
+      }
+
+      console.log('Politik oprettet:', data)
+      alert('Politik oprettet! 🎉')
+      closeAddModal()
+      loadPolicies()
+    }
+
+    // 5. Kør funktionen
+    console.log('Script loaded!')
+    console.log('Supabase client:', supabaseClient)
+    
+    // Test basic forbindelse først
+    async function testConnection() {
+      console.log('Testing basic Supabase connection...')
+      try {
+        const { data, error } = await supabaseClient
+          .from('policies')
+          .select('count', { count: 'exact' })
+        
+        console.log('Connection test result:', { data, error })
+        
+        if (error) {
+          document.getElementById('status').textContent = `Forbindelsesfejl: ${error.message}`
+          document.getElementById('policy-list').innerHTML = `
+            <li style="color: red;">❌ Kan ikke forbinde til 'policies' tabel</li>
+            <li style="color: orange;">💡 Mulige løsninger:</li>
+            <li>• Tjek om tabellen hedder 'policies' i Supabase</li>
+            <li>• Deaktiver Row Level Security på tabellen</li>
+            <li>• Tjek om din anon key er korrekt</li>
+          `
+        } else {
+          document.getElementById('status').textContent = 'Forbindelse OK - loader data...'
+          loadPolicies()
+        }
+      } catch (err) {
+        console.error('Connection error:', err)
+        document.getElementById('status').textContent = 'Kritisk fejl: ' + err.message
+      }
+    }
+    
+    // Vis at scriptet kører
+    document.getElementById('status').textContent = 'Script startet - tester forbindelse...'
+    
+    testConnection()
+  </script>
+</body>
+</html>
